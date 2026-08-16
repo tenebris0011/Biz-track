@@ -46,3 +46,8 @@ next-env.d.ts
 
 # claude code local settings
 .claude/
+
+# docker compose
+docker-compose.yml
+docker-compose*.yml
+compose*.yml
