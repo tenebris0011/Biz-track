@@ -3,7 +3,7 @@ import { db } from '@/db'
 import { transactions, categories } from '@/db/schema'
 import { auth } from '@/lib/auth'
 import { headers } from 'next/headers'
-import { eq, and, gte, lte, desc } from 'drizzle-orm'
+import { eq, and, or, isNull, gte, lte, desc, inArray } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
 import { revalidatePath } from 'next/cache'
 
@@ -97,4 +97,39 @@ export async function getTransaction(id: string) {
     .from(transactions)
     .where(and(eq(transactions.id, id), eq(transactions.userId, session.user.id)))
   return row
+}
+
+export async function bulkUpdateTransactionsCategory(
+  transactionIds: string[],
+  categoryId: string | null
+) {
+  const session = await auth.api.getSession({ headers: await headers() })
+  if (!session) throw new Error('Unauthorized')
+  if (!transactionIds || transactionIds.length === 0) return
+
+  if (categoryId) {
+    const [cat] = await db
+      .select()
+      .from(categories)
+      .where(
+        and(
+          eq(categories.id, categoryId),
+          or(isNull(categories.userId), eq(categories.userId, session.user.id))
+        )
+      )
+    if (!cat) throw new Error('Category not found or invalid')
+  }
+
+  await db
+    .update(transactions)
+    .set({ categoryId: categoryId || null })
+    .where(
+      and(
+        inArray(transactions.id, transactionIds),
+        eq(transactions.userId, session.user.id)
+      )
+    )
+
+  revalidatePath('/transactions')
+  revalidatePath('/')
 }

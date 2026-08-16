@@ -26,6 +26,16 @@ export async function listRecurrenceRules() {
   return db.select().from(recurrenceRules).where(eq(recurrenceRules.userId, session.user.id))
 }
 
+export async function getRecurrenceRule(id: string) {
+  const session = await auth.api.getSession({ headers: await headers() })
+  if (!session) throw new Error('Unauthorized')
+  const [rule] = await db
+    .select()
+    .from(recurrenceRules)
+    .where(and(eq(recurrenceRules.id, id), eq(recurrenceRules.userId, session.user.id)))
+  return rule ?? null
+}
+
 export async function createRecurrenceRule(data: RecurrenceInput) {
   const session = await auth.api.getSession({ headers: await headers() })
   if (!session) throw new Error('Unauthorized')
@@ -48,6 +58,32 @@ export async function createRecurrenceRule(data: RecurrenceInput) {
     isActive: true,
     createdAt: new Date(),
   })
+  revalidatePath('/recurring')
+}
+
+export async function updateRecurrenceRule(id: string, data: RecurrenceInput) {
+  const session = await auth.api.getSession({ headers: await headers() })
+  if (!session) throw new Error('Unauthorized')
+  const desc = data.description.trim()
+  if (!desc) throw new Error('Description is required')
+  const amount = Math.round(data.amount * 100) / 100
+  if (!isFinite(amount) || amount <= 0) throw new Error('Amount must be a positive number')
+
+  await db
+    .update(recurrenceRules)
+    .set({
+      type: data.type,
+      amount,
+      description: desc,
+      categoryId: data.categoryId ?? null,
+      notes: data.notes ?? null,
+      frequency: data.frequency,
+      isSubscription: data.isSubscription,
+      nextRunAt: data.startDate,
+      endDate: data.endDate ?? null,
+    })
+    .where(and(eq(recurrenceRules.id, id), eq(recurrenceRules.userId, session.user.id)))
+
   revalidatePath('/recurring')
 }
 

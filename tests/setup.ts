@@ -9,6 +9,10 @@ const sqlite = new Database(':memory:')
 export const testDb = drizzle(sqlite, { schema })
 
 vi.mock('../src/db', () => ({ db: testDb }))
+vi.mock('next/cache', () => ({
+  revalidatePath: vi.fn(),
+  revalidateTag: vi.fn(),
+}))
 vi.mock('next/headers', () => ({
   headers: vi.fn().mockResolvedValue(new Headers()),
   cookies: vi.fn().mockResolvedValue({ get: vi.fn() }),
@@ -32,6 +36,17 @@ beforeAll(async () => {
     name: 'Test User',
     emailVerified: false,
     homeAddress: '123 Test St, Nashville, TN',
+    defaultMileageRate: 0.67,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  }).onConflictDoNothing()
+
+  await testDb.insert(users).values({
+    id: 'other-user-id',
+    email: 'other@example.com',
+    name: 'Other User',
+    emailVerified: false,
+    homeAddress: '456 Other St, Nashville, TN',
     defaultMileageRate: 0.67,
     createdAt: new Date(),
     updatedAt: new Date(),

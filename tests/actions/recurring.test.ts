@@ -74,3 +74,67 @@ describe('cron auto-generation', () => {
     expect(created.length).toBe(1)
   })
 })
+
+describe('getRecurrenceRule and updateRecurrenceRule', () => {
+  it('retrieves an existing recurrence rule', async () => {
+    const pastDate = new Date('2026-01-01')
+    await testDb.insert(recurrenceRules).values({
+      id: 'rule-get-1', userId: 'test-user-id', type: 'expense', amount: 15.99,
+      description: 'Music Streaming', categoryId: null, notes: 'Family plan',
+      frequency: 'monthly', isSubscription: true, nextRunAt: pastDate,
+      endDate: null, isActive: true, createdAt: new Date(),
+    })
+
+    const { getRecurrenceRule } = await import('../../src/actions/recurring')
+    const rule = await getRecurrenceRule('rule-get-1')
+    expect(rule).not.toBeNull()
+    expect(rule?.description).toBe('Music Streaming')
+    expect(rule?.notes).toBe('Family plan')
+    expect(rule?.amount).toBe(15.99)
+  })
+
+  it('returns null for non-existent rule or another user rule', async () => {
+    const pastDate = new Date('2026-01-01')
+    await testDb.insert(recurrenceRules).values({
+      id: 'rule-other-user', userId: 'other-user-id', type: 'expense', amount: 9.99,
+      description: 'Other User Rule', categoryId: null, notes: null,
+      frequency: 'monthly', isSubscription: true, nextRunAt: pastDate,
+      endDate: null, isActive: true, createdAt: new Date(),
+    })
+
+    const { getRecurrenceRule } = await import('../../src/actions/recurring')
+    const notFound = await getRecurrenceRule('non-existent-id')
+    expect(notFound).toBeNull()
+
+    const otherRule = await getRecurrenceRule('rule-other-user')
+    expect(otherRule).toBeNull()
+  })
+
+  it('updates an existing recurrence rule', async () => {
+    const pastDate = new Date('2026-01-01')
+    await testDb.insert(recurrenceRules).values({
+      id: 'rule-update-1', userId: 'test-user-id', type: 'expense', amount: 20,
+      description: 'Gym Membership', categoryId: null, notes: 'Standard',
+      frequency: 'monthly', isSubscription: true, nextRunAt: pastDate,
+      endDate: null, isActive: true, createdAt: new Date(),
+    })
+
+    const { updateRecurrenceRule } = await import('../../src/actions/recurring')
+    const newStartDate = new Date('2026-02-01')
+    await updateRecurrenceRule('rule-update-1', {
+      type: 'expense',
+      amount: 25.5,
+      description: 'Premium Gym Membership',
+      notes: 'Upgraded to premium',
+      frequency: 'monthly',
+      isSubscription: true,
+      startDate: newStartDate,
+    })
+
+    const [updated] = await testDb.select().from(recurrenceRules).where(eq(recurrenceRules.id, 'rule-update-1'))
+    expect(updated.description).toBe('Premium Gym Membership')
+    expect(updated.amount).toBe(25.5)
+    expect(updated.notes).toBe('Upgraded to premium')
+    expect(updated.nextRunAt.toISOString()).toBe(newStartDate.toISOString())
+  })
+})

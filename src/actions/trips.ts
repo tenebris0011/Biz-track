@@ -22,6 +22,16 @@ export async function listTrips() {
   return db.select().from(trips).where(eq(trips.userId, session.user.id)).orderBy(desc(trips.date))
 }
 
+export async function getTrip(id: string) {
+  const session = await auth.api.getSession({ headers: await headers() })
+  if (!session) throw new Error('Unauthorized')
+  const [trip] = await db
+    .select()
+    .from(trips)
+    .where(and(eq(trips.id, id), eq(trips.userId, session.user.id)))
+  return trip ?? null
+}
+
 export async function createTrip(data: TripInput) {
   const session = await auth.api.getSession({ headers: await headers() })
   if (!session) throw new Error('Unauthorized')
@@ -40,6 +50,28 @@ export async function createTrip(data: TripInput) {
     notes: data.notes?.trim() || null,
     createdAt: new Date(),
   })
+  revalidatePath('/trips')
+  revalidatePath('/')
+}
+
+export async function updateTrip(id: string, data: TripInput) {
+  const session = await auth.api.getSession({ headers: await headers() })
+  if (!session) throw new Error('Unauthorized')
+  const purpose = data.purpose.trim()
+  if (!purpose) throw new Error('Purpose is required')
+  const oneWayMiles = Math.round(data.oneWayMiles * 10) / 10  // round to 1 decimal
+  if (!isFinite(oneWayMiles) || oneWayMiles <= 0) throw new Error('Miles must be a positive number')
+  await db
+    .update(trips)
+    .set({
+      date: data.date,
+      originAddress: data.originAddress.trim(),
+      destinationAddress: data.destinationAddress.trim(),
+      oneWayMiles,
+      purpose,
+      notes: data.notes?.trim() || null,
+    })
+    .where(and(eq(trips.id, id), eq(trips.userId, session.user.id)))
   revalidatePath('/trips')
   revalidatePath('/')
 }

@@ -1,5 +1,6 @@
 'use client'
 import { useState } from 'react'
+import Link from 'next/link'
 import { toggleRecurrenceRule, deleteRecurrenceRule, logManualOccurrence } from '@/actions/recurring'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -76,6 +77,9 @@ export function RecurringList({ rules: initialRules }: { rules: Rule[] }) {
                 </Badge>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                <Link href={`/recurring/${rule.id}/edit`}>
+                  <Button variant="ghost" size="sm">Edit</Button>
+                </Link>
                 <Button variant="outline" size="sm" onClick={() => handleToggle(rule.id, rule.isActive)}>
                   {rule.isActive ? 'Pause' : 'Resume'}
                 </Button>

@@ -1,5 +1,6 @@
 'use client'
 import { useState } from 'react'
+import Link from 'next/link'
 import { deleteTrip } from '@/actions/trips'
 import { Button } from '@/components/ui/button'
 
@@ -42,9 +43,14 @@ export function TripsPageClient({ trips: initialTrips }: { trips: Trip[] }) {
               <p className="text-xs text-muted-foreground line-clamp-1">
                 {new Date(t.date).toLocaleDateString()} · {t.destinationAddress}
               </p>
-              <Button variant="ghost" size="sm" className="shrink-0" onClick={() => handleDelete(t.id)}>
-                Delete
-              </Button>
+              <div className="flex items-center gap-1 shrink-0">
+                <Link href={`/trips/${t.id}/edit`}>
+                  <Button variant="ghost" size="sm">Edit</Button>
+                </Link>
+                <Button variant="ghost" size="sm" onClick={() => handleDelete(t.id)}>
+                  Delete
+                </Button>
+              </div>
             </div>
           </div>
         ))}
