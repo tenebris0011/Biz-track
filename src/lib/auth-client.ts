@@ -1,5 +1,5 @@
 import { createAuthClient } from 'better-auth/react'
 
-export const authClient = createAuthClient({
-  baseURL: process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000',
-})
+// No baseURL: the client uses the current page's origin, so the app works on
+// both the internal and the public (Cloudflare tunnel) hostname.
+export const authClient = createAuthClient()

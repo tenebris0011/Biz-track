@@ -16,6 +16,12 @@ services:
       - "traefik.http.routers.biz-track.entrypoints=websecure"
       - "traefik.http.routers.biz-track.tls.certresolver=cloudflare"
       - "traefik.http.routers.biz-track.middlewares=secure-headers@file"
+      - "traefik.http.routers.biz-track.service=biz-track"
+      # Public, via Cloudflare tunnel -> traefik:8081
+      - "traefik.http.routers.biz-track-public.rule=Host(`biztrack.wilsoncode.space`)"
+      - "traefik.http.routers.biz-track-public.entrypoints=tunnel"
+      - "traefik.http.routers.biz-track-public.middlewares=secure-headers@file"
+      - "traefik.http.routers.biz-track-public.service=biz-track"
       - "traefik.http.services.biz-track.loadbalancer.server.port=3000"
 
 volumes:
