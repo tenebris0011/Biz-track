@@ -5,6 +5,7 @@ import { auth } from '@/lib/auth'
 import { headers } from 'next/headers'
 import { eq, and, gte, lte } from 'drizzle-orm'
 import { buildTaxSummary } from '@/lib/tax'
+import { categoryVisibleTo } from '@/lib/category-access'
 
 export async function getDashboardData(year: number) {
   const session = await auth.api.getSession({ headers: await headers() })
@@ -17,7 +18,7 @@ export async function getDashboardData(year: number) {
   const [allTransactions, allTrips, [user]] = await Promise.all([
     db.select({ t: transactions, c: categories })
       .from(transactions)
-      .leftJoin(categories, eq(transactions.categoryId, categories.id))
+      .leftJoin(categories, and(eq(transactions.categoryId, categories.id), categoryVisibleTo(userId)))
       .where(and(eq(transactions.userId, userId), gte(transactions.date, from), lte(transactions.date, to))),
     db.select().from(trips).where(and(eq(trips.userId, userId), gte(trips.date, from), lte(trips.date, to))),
     db.select().from(users).where(eq(users.id, userId)),

@@ -1,12 +1,13 @@
 'use server'
 import { db } from '@/db'
-import { recurrenceRules, transactions } from '@/db/schema'
+import { recurrenceRules } from '@/db/schema'
 import { auth } from '@/lib/auth'
 import { headers } from 'next/headers'
 import { eq, and } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
 import { revalidatePath } from 'next/cache'
-import { advanceDate } from '@/lib/date-utils'
+import { resolveCategoryId } from '@/lib/category-access'
+import { recordOccurrence } from '@/lib/recurrence'
 
 export type RecurrenceInput = {
   type: 'income' | 'expense'
@@ -43,13 +44,14 @@ export async function createRecurrenceRule(data: RecurrenceInput) {
   if (!desc) throw new Error('Description is required')
   const amount = Math.round(data.amount * 100) / 100
   if (!isFinite(amount) || amount <= 0) throw new Error('Amount must be a positive number')
+  const categoryId = await resolveCategoryId(data.categoryId, session.user.id)
   await db.insert(recurrenceRules).values({
     id: randomUUID(),
     userId: session.user.id,
     type: data.type,
     amount,
     description: desc,
-    categoryId: data.categoryId ?? null,
+    categoryId,
     notes: data.notes ?? null,
     frequency: data.frequency,
     isSubscription: data.isSubscription,
@@ -68,6 +70,7 @@ export async function updateRecurrenceRule(id: string, data: RecurrenceInput) {
   if (!desc) throw new Error('Description is required')
   const amount = Math.round(data.amount * 100) / 100
   if (!isFinite(amount) || amount <= 0) throw new Error('Amount must be a positive number')
+  const categoryId = await resolveCategoryId(data.categoryId, session.user.id)
 
   await db
     .update(recurrenceRules)
@@ -75,7 +78,7 @@ export async function updateRecurrenceRule(id: string, data: RecurrenceInput) {
       type: data.type,
       amount,
       description: desc,
-      categoryId: data.categoryId ?? null,
+      categoryId,
       notes: data.notes ?? null,
       frequency: data.frequency,
       isSubscription: data.isSubscription,
@@ -110,24 +113,7 @@ export async function logManualOccurrence(ruleId: string) {
   const [rule] = await db.select().from(recurrenceRules)
     .where(and(eq(recurrenceRules.id, ruleId), eq(recurrenceRules.userId, session.user.id)))
   if (!rule) throw new Error('Rule not found')
-  const now = new Date()
-  db.transaction(tx => {
-    tx.insert(transactions).values({
-      id: randomUUID(),
-      userId: session.user.id,
-      date: now,
-      type: rule.type,
-      amount: rule.amount,
-      description: rule.description,
-      categoryId: rule.categoryId,
-      notes: rule.notes,
-      recurrenceId: rule.id,
-      createdAt: now,
-    }).run()
-    const nextRunAt = advanceDate(rule.nextRunAt, rule.frequency)
-    const isActive = !rule.endDate || nextRunAt <= rule.endDate
-    tx.update(recurrenceRules).set({ nextRunAt, isActive }).where(eq(recurrenceRules.id, ruleId)).run()
-  })
+  recordOccurrence(rule, new Date())
   revalidatePath('/recurring')
   revalidatePath('/transactions')
 }

@@ -4,6 +4,7 @@ import { db } from '@/db'
 import { transactions, trips, categories } from '@/db/schema'
 import { eq, and, gte, lte } from 'drizzle-orm'
 import { exportTransactionsCSV, exportTripsCSV } from '@/lib/csv'
+import { categoryVisibleTo } from '@/lib/category-access'
 
 export async function GET(request: NextRequest) {
   const session = await auth.api.getSession({ headers: request.headers })
@@ -30,7 +31,7 @@ export async function GET(request: NextRequest) {
     const rows = await db
       .select({ t: transactions, c: categories })
       .from(transactions)
-      .leftJoin(categories, eq(transactions.categoryId, categories.id))
+      .leftJoin(categories, and(eq(transactions.categoryId, categories.id), categoryVisibleTo(userId)))
       .where(and(...conditions))
 
     const csv = exportTransactionsCSV(rows.map(r => ({ ...r.t, categoryName: r.c?.name ?? null })))

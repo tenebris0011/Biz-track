@@ -27,3 +27,16 @@ describe('exportTripsCSV', () => {
     expect(csv).toContain('24.80')
   })
 })
+
+describe('spreadsheet formula escaping', () => {
+  it.each(['=1+1', '+1', '-1', '@SUM(A1)', '\t=1', '\r=1'])('escapes %j in every text field', value => {
+    const transactionsCsv = exportTransactionsCSV([{
+      date: new Date('2026-01-15'), type: 'expense', amount: 1, description: value, categoryName: value, notes: value,
+    }])
+    const tripsCsv = exportTripsCSV([{
+      date: new Date('2026-01-15'), originAddress: value, destinationAddress: value, oneWayMiles: 1, purpose: value, notes: value,
+    }])
+    expect(transactionsCsv.split(`'${value}`).length - 1).toBe(3)
+    expect(tripsCsv.split(`'${value}`).length - 1).toBe(4)
+  })
+})

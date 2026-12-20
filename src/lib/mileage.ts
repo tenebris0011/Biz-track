@@ -1,5 +1,6 @@
 const NOMINATIM_BASE = 'https://nominatim.openstreetmap.org'
 const OSRM_BASE = 'https://router.project-osrm.org'
+const UPSTREAM_TIMEOUT_MS = 10_000
 
 export interface AddressSuggestion {
   displayName: string
@@ -22,6 +23,7 @@ export async function geocodeAddress(query: string): Promise<AddressSuggestion[]
   const res = await fetch(url, {
     headers: { 'User-Agent': 'BizTrack/1.0 (local personal finance app)' },
     redirect: 'error',
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
   })
   if (!res.ok) throw new Error(`Nominatim error: ${res.status}`)
   const data: Array<{ display_name: string; lat: string; lon: string }> = await res.json()
@@ -41,7 +43,7 @@ export async function calculateOneWayMiles(
     `/route/v1/driving/${origin.lon},${origin.lat};${destination.lon},${destination.lat}?overview=false`,
     OSRM_BASE
   )
-  const res = await fetch(url, { redirect: 'error' })
+  const res = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) })
   if (!res.ok) throw new Error(`OSRM error: ${res.status}`)
   const data: { routes: Array<{ distance: number }> } = await res.json()
   if (!data.routes?.length) throw new Error('No route found')
