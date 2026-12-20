@@ -65,7 +65,7 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ### Creating your user account
 
-Sign-up is disabled in the UI. The easiest path is to temporarily enable it in `src/lib/auth.ts` (`disableSignUp: false`), register your account at `/auth/signin`, then set it back to `true` and redeploy.
+Sign-up is disabled. The easiest path is to temporarily enable it in `src/lib/auth.ts` (`disableSignUp: false`), register your account at `/auth/signup`, then set it back to `true` and redeploy.
 
 ## Deployment (Docker + Traefik)
 

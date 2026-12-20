@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { testDb } from '../setup'
 import { transactions, categories } from '../../src/db/schema'
-import { bulkUpdateTransactionsCategory } from '../../src/actions/transactions'
+import { bulkUpdateTransactionsCategory, createTransaction, listTransactions, updateTransaction } from '../../src/actions/transactions'
 import { eq, inArray } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
 
@@ -143,5 +143,24 @@ describe('bulkUpdateTransactionsCategory', () => {
 
   it('handles empty transactionIds without errors', async () => {
     await expect(bulkUpdateTransactionsCategory([], 'some-cat-id')).resolves.toBeUndefined()
+  })
+})
+
+describe('category ownership', () => {
+  const input = { date: new Date('2026-01-15'), type: 'expense' as const, amount: 5, description: 'Item' }
+
+  it("rejects another user's category on create and update", async () => {
+    const otherCat = await insertCategory({ userId: 'other-user-id', name: 'Secret Category' })
+    const t1 = await insert()
+    await expect(createTransaction({ ...input, categoryId: otherCat.id })).rejects.toThrow('Category not found or invalid')
+    await expect(updateTransaction(t1.id, { ...input, categoryId: otherCat.id })).rejects.toThrow('Category not found or invalid')
+  })
+
+  it('does not reveal the name of a foreign category already attached', async () => {
+    const otherCat = await insertCategory({ userId: 'other-user-id', name: 'Secret Category' })
+    const t1 = await insert({ categoryId: otherCat.id })
+    const row = (await listTransactions()).find(r => r.transaction.id === t1.id)
+    expect(row).toBeDefined()
+    expect(row?.category).toBeNull()
   })
 })

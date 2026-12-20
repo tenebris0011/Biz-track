@@ -3,9 +3,10 @@ import { db } from '@/db'
 import { transactions, categories } from '@/db/schema'
 import { auth } from '@/lib/auth'
 import { headers } from 'next/headers'
-import { eq, and, or, isNull, gte, lte, desc, inArray } from 'drizzle-orm'
+import { eq, and, gte, lte, desc, inArray } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
 import { revalidatePath } from 'next/cache'
+import { categoryVisibleTo, resolveCategoryId } from '@/lib/category-access'
 
 export type TransactionInput = {
   date: Date
@@ -32,7 +33,7 @@ export async function listTransactions(filters?: {
   return db
     .select({ transaction: transactions, category: categories })
     .from(transactions)
-    .leftJoin(categories, eq(transactions.categoryId, categories.id))
+    .leftJoin(categories, and(eq(transactions.categoryId, categories.id), categoryVisibleTo(session.user.id)))
     .where(and(...conditions))
     .orderBy(desc(transactions.date))
 }
@@ -44,6 +45,7 @@ export async function createTransaction(data: TransactionInput) {
   if (!desc) throw new Error('Description is required')
   const amount = Math.round(data.amount * 100) / 100
   if (!isFinite(amount) || amount <= 0) throw new Error('Amount must be a positive number')
+  const categoryId = await resolveCategoryId(data.categoryId, session.user.id)
   await db.insert(transactions).values({
     id: randomUUID(),
     userId: session.user.id,
@@ -51,7 +53,7 @@ export async function createTransaction(data: TransactionInput) {
     type: data.type,
     amount: amount,
     description: desc,
-    categoryId: data.categoryId ?? null,
+    categoryId,
     notes: data.notes ?? null,
     createdAt: new Date(),
   })
@@ -66,6 +68,7 @@ export async function updateTransaction(id: string, data: TransactionInput) {
   if (!desc) throw new Error('Description is required')
   const amount = Math.round(data.amount * 100) / 100
   if (!isFinite(amount) || amount <= 0) throw new Error('Amount must be a positive number')
+  const categoryId = await resolveCategoryId(data.categoryId, session.user.id)
   await db
     .update(transactions)
     .set({
@@ -73,7 +76,7 @@ export async function updateTransaction(id: string, data: TransactionInput) {
       type: data.type,
       amount: amount,
       description: desc,
-      categoryId: data.categoryId ?? null,
+      categoryId,
       notes: data.notes ?? null,
     })
     .where(and(eq(transactions.id, id), eq(transactions.userId, session.user.id)))
@@ -107,22 +110,11 @@ export async function bulkUpdateTransactionsCategory(
   if (!session) throw new Error('Unauthorized')
   if (!transactionIds || transactionIds.length === 0) return
 
-  if (categoryId) {
-    const [cat] = await db
-      .select()
-      .from(categories)
-      .where(
-        and(
-          eq(categories.id, categoryId),
-          or(isNull(categories.userId), eq(categories.userId, session.user.id))
-        )
-      )
-    if (!cat) throw new Error('Category not found or invalid')
-  }
+  const resolvedCategoryId = await resolveCategoryId(categoryId, session.user.id)
 
   await db
     .update(transactions)
-    .set({ categoryId: categoryId || null })
+    .set({ categoryId: resolvedCategoryId })
     .where(
       and(
         inArray(transactions.id, transactionIds),

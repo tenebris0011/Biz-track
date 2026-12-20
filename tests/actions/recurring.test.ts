@@ -1,30 +1,11 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { testDb } from '../setup'
-import { recurrenceRules, transactions } from '../../src/db/schema'
-import { eq, and, lte } from 'drizzle-orm'
-import { randomUUID } from 'crypto'
+import { categories, recurrenceRules, transactions } from '../../src/db/schema'
+import { eq } from 'drizzle-orm'
 import { advanceDate } from '../../src/lib/date-utils'
-
-async function runCron(db: typeof testDb) {
-  const now = new Date()
-  const dueRules = await db.select().from(recurrenceRules)
-    .where(and(
-      eq(recurrenceRules.isSubscription, true),
-      eq(recurrenceRules.isActive, true),
-      lte(recurrenceRules.nextRunAt, now)
-    ))
-  for (const rule of dueRules) {
-    db.transaction(tx => {
-      tx.insert(transactions).values({
-        id: randomUUID(), userId: rule.userId, date: now, type: rule.type,
-        amount: rule.amount, description: rule.description,
-        categoryId: rule.categoryId, notes: rule.notes, recurrenceId: rule.id, createdAt: now,
-      }).run()
-      const next = advanceDate(rule.nextRunAt, rule.frequency)
-      tx.update(recurrenceRules).set({ nextRunAt: next }).where(eq(recurrenceRules.id, rule.id)).run()
-    })
-  }
-}
+import { processDueSubscriptions } from '../../src/lib/cron'
+import { recordOccurrence } from '../../src/lib/recurrence'
+import { createRecurrenceRule } from '../../src/actions/recurring'
 
 beforeEach(async () => {
   await testDb.delete(transactions).where(eq(transactions.userId, 'test-user-id'))
@@ -54,7 +35,7 @@ describe('cron auto-generation', () => {
       frequency: 'monthly', isSubscription: true, nextRunAt: pastDate,
       endDate: null, isActive: true, createdAt: new Date(),
     })
-    await runCron(testDb)
+    await processDueSubscriptions()
     const created = await testDb.select().from(transactions).where(eq(transactions.recurrenceId, 'rule-1'))
     expect(created.length).toBe(1)
     expect(created[0].amount).toBe(54.99)
@@ -68,10 +49,48 @@ describe('cron auto-generation', () => {
       frequency: 'yearly', isSubscription: true, nextRunAt: pastDate,
       endDate: null, isActive: true, createdAt: new Date(),
     })
-    await runCron(testDb)
-    await runCron(testDb) // second run — nextRunAt now in the future (2027-01-01)
+    await processDueSubscriptions()
+    await processDueSubscriptions() // second run — nextRunAt now in the future (2027-01-01)
     const created = await testDb.select().from(transactions).where(eq(transactions.recurrenceId, 'rule-2'))
     expect(created.length).toBe(1)
+  })
+
+  it('records an occurrence once when two runs read the same rule', async () => {
+    const [rule] = await testDb.insert(recurrenceRules).values({
+      id: 'rule-race', userId: 'test-user-id', type: 'expense', amount: 10,
+      description: 'Race', frequency: 'monthly', isSubscription: true,
+      nextRunAt: new Date('2026-01-01'), createdAt: new Date(),
+    }).returning()
+    expect(recordOccurrence(rule, new Date())).toBe(true)
+    expect(recordOccurrence(rule, new Date())).toBe(false)
+    const created = await testDb.select().from(transactions).where(eq(transactions.recurrenceId, 'rule-race'))
+    expect(created.length).toBe(1)
+  })
+})
+
+describe('recurrence category ownership', () => {
+  beforeEach(async () => {
+    await testDb.insert(categories).values({
+      id: 'other-private-cat', userId: 'other-user-id', name: 'Secret', type: 'expense',
+    }).onConflictDoNothing()
+  })
+
+  it("rejects another user's category", async () => {
+    await expect(createRecurrenceRule({
+      type: 'expense', amount: 10, description: 'X', categoryId: 'other-private-cat',
+      frequency: 'monthly', isSubscription: true, startDate: new Date(),
+    })).rejects.toThrow('Category not found or invalid')
+  })
+
+  it("drops another user's category when generating an occurrence", async () => {
+    const [rule] = await testDb.insert(recurrenceRules).values({
+      id: 'rule-foreign-cat', userId: 'test-user-id', type: 'expense', amount: 10,
+      description: 'X', categoryId: 'other-private-cat', frequency: 'monthly',
+      isSubscription: true, nextRunAt: new Date('2026-01-01'), createdAt: new Date(),
+    }).returning()
+    recordOccurrence(rule, new Date())
+    const [created] = await testDb.select().from(transactions).where(eq(transactions.recurrenceId, 'rule-foreign-cat'))
+    expect(created.categoryId).toBeNull()
   })
 })
 

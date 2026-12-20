@@ -29,6 +29,9 @@ export function applyMappings(rows: Record<string, string>[], mappings: ColumnMa
   })
 }
 
+// Stops spreadsheets from running user-entered text as a formula
+const UNPARSE_OPTIONS = { escapeFormulae: true }
+
 export function exportTransactionsCSV(
   rows: Array<{ date: Date; type: string; amount: number; description: string; categoryName: string | null; notes: string | null }>
 ): string {
@@ -39,7 +42,7 @@ export function exportTransactionsCSV(
     category: r.categoryName ?? '',
     description: r.description,
     notes: r.notes ?? '',
-  })))
+  })), UNPARSE_OPTIONS)
 }
 
 export function exportTripsCSV(
@@ -53,5 +56,5 @@ export function exportTripsCSV(
     round_trip_miles: (r.oneWayMiles * 2).toFixed(2),
     purpose: r.purpose,
     notes: r.notes ?? '',
-  })))
+  })), UNPARSE_OPTIONS)
 }
