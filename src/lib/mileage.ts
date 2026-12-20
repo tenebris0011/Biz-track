@@ -7,10 +7,21 @@ export interface AddressSuggestion {
   lon: number
 }
 
+export interface Coordinates {
+  lat: number
+  lon: number
+}
+
+export function isValidCoordinates({ lat, lon }: Coordinates): boolean {
+  return Number.isFinite(lat) && Math.abs(lat) <= 90 && Number.isFinite(lon) && Math.abs(lon) <= 180
+}
+
 export async function geocodeAddress(query: string): Promise<AddressSuggestion[]> {
-  const url = `${NOMINATIM_BASE}/search?q=${encodeURIComponent(query)}&format=json&limit=5`
+  const url = new URL('/search', NOMINATIM_BASE)
+  url.search = new URLSearchParams({ q: query, format: 'json', limit: '5' }).toString()
   const res = await fetch(url, {
     headers: { 'User-Agent': 'BizTrack/1.0 (local personal finance app)' },
+    redirect: 'error',
   })
   if (!res.ok) throw new Error(`Nominatim error: ${res.status}`)
   const data: Array<{ display_name: string; lat: string; lon: string }> = await res.json()
@@ -22,11 +33,15 @@ export async function geocodeAddress(query: string): Promise<AddressSuggestion[]
 }
 
 export async function calculateOneWayMiles(
-  origin: { lat: number; lon: number },
-  destination: { lat: number; lon: number }
+  origin: Coordinates,
+  destination: Coordinates
 ): Promise<number> {
-  const url = `${OSRM_BASE}/route/v1/driving/${origin.lon},${origin.lat};${destination.lon},${destination.lat}?overview=false`
-  const res = await fetch(url)
+  if (!isValidCoordinates(origin) || !isValidCoordinates(destination)) throw new Error('Invalid coordinates')
+  const url = new URL(
+    `/route/v1/driving/${origin.lon},${origin.lat};${destination.lon},${destination.lat}?overview=false`,
+    OSRM_BASE
+  )
+  const res = await fetch(url, { redirect: 'error' })
   if (!res.ok) throw new Error(`OSRM error: ${res.status}`)
   const data: { routes: Array<{ distance: number }> } = await res.json()
   if (!data.routes?.length) throw new Error('No route found')

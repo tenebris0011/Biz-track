@@ -32,7 +32,7 @@ A self-hosted business expense and mileage tracker built for freelancers. Track 
 
 ### Prerequisites
 
-- Node.js 20+ (via [nvm](https://github.com/nvm-sh/nvm) recommended)
+- Node.js 24+ (via [nvm](https://github.com/nvm-sh/nvm) recommended)
 - npm
 
 ### Local development
